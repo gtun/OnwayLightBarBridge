@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8" />
+	<title>Light Bar settings</title>
+	<style>
+		body {
+			margin: 0;
+			padding: 8px 12px 12px 4px;
+			font-family: -apple-system, "Segoe UI", system-ui, sans-serif;
+			font-size: 9pt;
+			color: #d8d8d8;
+			background: #2d2d2d;
+		}
+		.row { display: flex; align-items: center; margin: 6px 0; min-height: 26px; }
+		.row label { flex: 0 0 96px; text-align: right; padding-right: 10px; color: #bbb; }
+		.row .field { flex: 1; display: flex; align-items: center; gap: 8px; }
+		input[type="text"] {
+			flex: 1; min-width: 0; height: 22px; padding: 0 6px;
+			color: #e6e6e6; background: #3d3d3d; border: 1px solid #3d3d3d; border-radius: 3px;
+			font: inherit;
+		}
+		input[type="text"]:focus { outline: none; border-color: #6a6a6a; }
+		input[type="range"] { flex: 1; accent-color: #d8a24a; }
+		.value { width: 18px; text-align: right; color: #e6e6e6; }
+		button {
+			height: 22px; padding: 0 10px; font: inherit; color: #e6e6e6;
+			background: #3d3d3d; border: 1px solid #555; border-radius: 3px; cursor: pointer;
+		}
+		button:hover { background: #4a4a4a; }
+		.note { margin: 2px 0 0 106px; color: #8a8a8a; line-height: 1.4; }
+		.ok { color: #8fcf8f; }
+		.bad { color: #e08a7a; }
+	</style>
+</head>
+<body>
+	<div class="row">
+		<label for="host">Bridge address</label>
+		<div class="field"><input type="text" id="host" placeholder="lightbar.local or 192.168.x.x" spellcheck="false" /></div>
+	</div>
+	<div class="row">
+		<label for="steps">Dial sensitivity</label>
+		<div class="field">
+			<input type="range" id="steps" min="1" max="10" step="1" value="2" />
+			<span class="value" id="stepsValue">2</span>
+		</div>
+	</div>
+	<div class="note">Steps sent per dial click. 2 matches the real remote.</div>
+	<div class="row">
+		<label></label>
+		<div class="field"><button id="test">Test connection</button><span id="status"></span></div>
+	</div>
+	<div class="note">These settings apply to every Light Bar action.</div>
+
+	<script>
+		const DEFAULT_HOST = "lightbar.local";
+		const hostEl = document.getElementById("host");
+		const stepsEl = document.getElementById("steps");
+		const stepsValueEl = document.getElementById("stepsValue");
+		const statusEl = document.getElementById("status");
+		let socket = null;
+		let pluginUuid = null;
+		let saveTimer = null;
+
+		function cleanHost(value) {
+			return (value || "").trim().replace(/^[a-z]+:\/\//i, "").replace(/\/.*$/, "").replace(/:\d+$/, "");
+		}
+
+		function show(settings) {
+			hostEl.value = settings.host || DEFAULT_HOST;
+			const steps = Number(settings.stepsPerTick) || 2;
+			stepsEl.value = steps;
+			stepsValueEl.textContent = steps;
+		}
+
+		function save() {
+			if (!socket || socket.readyState !== WebSocket.OPEN) return;
+			const payload = {
+				host: cleanHost(hostEl.value) || DEFAULT_HOST,
+				stepsPerTick: Number(stepsEl.value),
+			};
+			socket.send(JSON.stringify({ event: "setGlobalSettings", context: pluginUuid, payload }));
+		}
+
+		function saveSoon() {
+			clearTimeout(saveTimer);
+			saveTimer = setTimeout(save, 400);
+		}
+
+		hostEl.addEventListener("input", saveSoon);
+		hostEl.addEventListener("change", save);
+		stepsEl.addEventListener("input", () => {
+			stepsValueEl.textContent = stepsEl.value;
+			saveSoon();
+		});
+
+		document.getElementById("test").addEventListener("click", async () => {
+			const host = cleanHost(hostEl.value) || DEFAULT_HOST;
+			statusEl.className = "";
+			statusEl.textContent = "Checking...";
+			try {
+				const res = await fetch(`http://${host}/status`, { signal: AbortSignal.timeout(3000) });
+				const json = await res.json();
+				const minutes = Math.floor((json.uptime_s || 0) / 60);
+				statusEl.className = "ok";
+				statusEl.textContent = `Connected (up ${minutes} min)`;
+			} catch {
+				statusEl.className = "bad";
+				statusEl.textContent = "Can't reach the bridge";
+			}
+		});
+
+		// Stream Deck calls this when the panel opens.
+		window.connectElgatoStreamDeckSocket = (port, uuid, registerEvent) => {
+			pluginUuid = uuid; // the panel's own ID, used as "context" for its commands
+			socket = new WebSocket(`ws://127.0.0.1:${port}`);
+			socket.onopen = () => {
+				socket.send(JSON.stringify({ event: registerEvent, uuid }));
+				socket.send(JSON.stringify({ event: "getGlobalSettings", context: uuid }));
+			};
+			socket.onmessage = (msg) => {
+				const data = JSON.parse(msg.data);
+				if (data.event === "didReceiveGlobalSettings") {
+					show(data.payload.settings || {});
+				}
+			};
+		};
+
+		show({});
+	</script>
+</body>
+</html>

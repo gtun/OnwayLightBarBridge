@@ -1,0 +1,19 @@
+# Node / plugin build output
+node_modules/
+stream-deck-plugin/com.gtunak.lightbar.sdPlugin/bin/
+stream-deck-plugin/dist/
+stream-deck-plugin/com.gtunak.lightbar.sdPlugin/logs/
+
+# Arduino build output
+build/
+*.bin
+
+# Slicer output
+*.bgcode
+*.gcode
+*.3mf
+
+# OS clutter
+.DS_Store
+Thumbs.db
+desktop.ini

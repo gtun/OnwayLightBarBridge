@@ -1,0 +1,96 @@
+{
+	"$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+	"Name": "Light Bar",
+	"Version": "1.1.0.0",
+	"Author": "Gary Tunak",
+	"Description": "Controls an ONWAY monitor light bar through the ESP32 bridge (github.com/gtun/OnwayLightBarBridge): brightness and color temperature dials, plus a power key.",
+	"UUID": "com.gtunak.lightbar",
+	"Category": "Light Bar",
+	"CategoryIcon": "imgs/plugin/category-icon",
+	"Icon": "imgs/plugin/marketplace",
+	"CodePath": "bin/plugin.js",
+	"PropertyInspectorPath": "ui/settings.html",
+	"SDKVersion": 3,
+	"Software": {
+		"MinimumVersion": "7.1"
+	},
+	"OS": [
+		{
+			"Platform": "windows",
+			"MinimumVersion": "10"
+		},
+		{
+			"Platform": "mac",
+			"MinimumVersion": "12"
+		}
+	],
+	"Nodejs": {
+		"Version": "24",
+		"Debug": "disabled"
+	},
+	"Actions": [
+		{
+			"Name": "Brightness",
+			"UUID": "com.gtunak.lightbar.brightness",
+			"Icon": "imgs/actions/brightness/icon",
+			"Tooltip": "Turn for brighter / dimmer. Press or tap for power.",
+			"Controllers": [
+				"Encoder"
+			],
+			"Encoder": {
+				"Icon": "imgs/actions/brightness/dial",
+				"layout": "$A1",
+				"StackColor": "#8A6420",
+				"TriggerDescription": {
+					"Rotate": "Brighter / dimmer",
+					"Push": "Power on / off",
+					"Touch": "Power on / off"
+				}
+			},
+			"States": [
+				{
+					"Image": "imgs/actions/brightness/key"
+				}
+			]
+		},
+		{
+			"Name": "Color Temperature",
+			"UUID": "com.gtunak.lightbar.temperature",
+			"Icon": "imgs/actions/temperature/icon",
+			"Tooltip": "Turn right for cooler light, left for warmer. Press or tap for power.",
+			"Controllers": [
+				"Encoder"
+			],
+			"Encoder": {
+				"Icon": "imgs/actions/temperature/dial",
+				"layout": "$A1",
+				"StackColor": "#2F5D8A",
+				"TriggerDescription": {
+					"Rotate": "Cooler / warmer",
+					"Push": "Power on / off",
+					"Touch": "Power on / off"
+				}
+			},
+			"States": [
+				{
+					"Image": "imgs/actions/temperature/key"
+				}
+			]
+		},
+		{
+			"Name": "Power",
+			"UUID": "com.gtunak.lightbar.power",
+			"Icon": "imgs/actions/power/icon",
+			"Tooltip": "Turns the light bar on or off.",
+			"Controllers": [
+				"Keypad"
+			],
+			"States": [
+				{
+					"Image": "imgs/actions/power/key",
+					"ShowTitle": false
+				}
+			]
+		}
+	]
+}
