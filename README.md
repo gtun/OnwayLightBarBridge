@@ -136,6 +136,8 @@ Every remote has its own ID, and the light bar only obeys its own remote. The br
 
 The ID is saved, so you only do this once. To pair with a different remote later, open `http://<bridge address>/learn` and press a button on the new remote within 60 seconds.
 
+**Already know your remote's ID?** You can build it into the firmware instead and skip pairing. Copy `firmware/lightbar_bridge/remote_id.example.h` to `remote_id.h` in the same folder and fill in your remote's address and ID. `remote_id.h` is in `.gitignore`, so it stays out of git. The bridge uses it only when it has no remote saved yet, and `/learn` still works.
+
 ### 6. Test it
 
 1. Open **`http://<bridge address>/`** in a browser, for example `http://192.168.1.50/`. On many networks, **http://lightbar.local/** also works.
@@ -148,6 +150,7 @@ The ID is saved, so you only do this once. To pair with a different remote later
 
 - The bridge transmits at **MIN** power by default, which worked reliably up to about 1.5 m (5 ft) from the bar.
 - If commands get missed at your distance, go up **one** step to LOW: `http://<bridge address>/pa?level=1`. Levels are `0` = MIN, `1` = LOW, `2` = HIGH, `3` = MAX. HIGH and MAX were unreliable in testing. The setting is saved.
+- **Keep the radio away from the ESP32's heat.** In testing, the bar stopped accepting commands once the bridge warmed up: the ESP32 heats the radio and its frequency drifts. Mount the radio in open air, about 40 mm (1.5 in) away from the ESP32, not inside a closed case with it. The [case](#optional-3d-printed-case) has a separate cradle for this. The firmware also keeps heat down by running the CPU at 80 MHz.
 - **Don't power it from a monitor's USB port.** Those are often weak or electrically noisy. Use a phone charger (1 A or more), a powered USB hub, or a computer port.
 - **Give it a fixed address.** In your router's DHCP settings, reserve the bridge's current IP for it, so bookmarks and the Stream Deck plugin keep working after restarts.
 
@@ -188,8 +191,9 @@ All HTTP endpoints are `GET` and return JSON.
 | `/power` | Toggle on/off |
 | `/brighter`, `/dimmer` | Change brightness. `?steps=N` (default 4; one remote dial click = 2; max 100) |
 | `/cooler`, `/warmer` | Change color temperature. `?steps=N` |
-| `/status` | Status: IP, Wi-Fi signal, paired remote, transmit power, counters |
+| `/status` | Status: IP, Wi-Fi signal, paired remote, transmit power, Wi-Fi power-save, CPU speed, counters |
 | `/pa?level=0..3` | Set transmit power (0 = MIN default, 1 = LOW, 2 = HIGH, 3 = MAX). Saved. |
+| `/wifisleep?on=0\|1` | Wi-Fi power-save. `0` = off (default): controls respond instantly. `1` = on: runs slightly cooler, but the dials feel sluggish. Saved. |
 | `/learn` | Re-learn the remote: press a remote button within 60 seconds |
 | `/update` | Upload new firmware from the browser |
 
@@ -213,7 +217,7 @@ You don't need USB after the first upload:
 1. In Arduino IDE, open the new `.ino` and click **Sketch → Export Compiled Binary**.
 2. Open **`http://<bridge address>/update`**, choose **`lightbar_bridge.ino.bin`** from the sketch's `build/esp32.esp32.esp32/` folder (not the `merged` or `bootloader` file), and click **Update**.
 
-Your Wi-Fi, paired remote and power setting are kept.
+Your Wi-Fi, paired remote, transmit power and power-save settings are kept.
 
 ---
 
@@ -227,6 +231,7 @@ Your Wi-Fi, paired remote and power setting are kept.
 | `BLEDevice.h` or other library errors | Use **esp32 core 3.x**, not 4.x. Check the three libraries are installed. |
 | Page loads but the light doesn't react | Check `/status`: `remote_known` should be `true` (if not, do [step 5](#5-pair-it-with-your-remote)). Then **lower the transmit power** with `/pa?level=0`. Move the bridge off any monitor USB port. |
 | Works sometimes, misses sometimes | Almost always **too much transmit power** or a poor power source. Use MIN (or LOW if far away) and a phone charger. |
+| Works at first, then stops responding after a while | **Heat.** The radio drifts when the ESP32 warms it. Move the radio outside the case, about 40 mm from the ESP32 (see [step 7](#7-choose-a-spot-and-power-source)). A quick test: if pointing a fan at the bridge brings it back, it's heat. |
 | `lightbar.local` doesn't load | Some networks and phones don't support `.local` names. Use the IP address instead. |
 | Controls lag or pile up when clicking fast | Use the control page or the Stream Deck plugin (both use the WebSocket) rather than rapid HTTP requests. |
 
@@ -242,12 +247,19 @@ The Serial Monitor (115200 baud) logs every command sent (`sent cmd 20 counter 1
 
 ## Optional 3D-printed case
 
-[`case/`](case/) has an OpenSCAD model and STLs for a small open box with a press-fit lid (59 × 59 × 35 mm, flat back for mounting with Command strips):
+[`case/`](case/) has an OpenSCAD model and STLs for a small box for the ESP32 (59 × 59 × 35 mm, flat back for mounting with Command strips) and a separate open cradle for the radio.
 
-- `lightbar_case_case.stl`, `lightbar_case_lid.stl`: print as loaded, no supports, 0.2 mm layers. Printed in PETG on a Prusa MINI.
-- `lightbar_case.scad`: every dimension is a variable at the top, if your boards differ.
+**The radio goes outside the box.** Inside a closed case, the ESP32's heat makes the radio drift and the bar stops listening (see [step 7](#7-choose-a-spot-and-power-source)). So the ESP32 sits in the box, the jumper wires leave through a notch in the lid, and the radio on its adapter sits in the cradle about 40 mm (1.5 in) away, in open air. Use jumper wires long enough to reach. The box still has a pocket for the adapter; leave it empty.
 
-**Known issues:** the corner guides that are meant to hold the boards are too short and loose to grip them. The boards sit loose in the case, held in place by the lid and wires, which works fine. If you tape boards down, keep tape off the radio's antenna end and the ESP32's antenna area.
+- `lightbar_case_case.stl`: the box.
+- `lightbar_case_lid_wires.stl`: lid with a notch for the wires. Use this one.
+- `lightbar_case_radio.stl`: radio cradle (about 52 × 26 mm base). Tape it down so the radio's antenna end hangs free.
+- `lightbar_case_lid.stl`: the older lid without a notch. Only for putting the radio inside the box, which isn't recommended.
+- `lightbar_case.scad`: every dimension is a variable at the top, if your boards differ. Set `part` to `"case"`, `"lid"`, `"lid_wires"` or `"radio"` to export one part.
+
+Print as loaded, no supports, 0.2 mm layers. Printed in PETG on a Prusa MINI.
+
+**Known issues:** the corner guides in the box are too short and loose to grip the ESP32. It sits loose, held in place by the lid and wires, which works fine. If you tape boards down, keep tape off the radio's antenna end and the ESP32's antenna area.
 
 ---
 

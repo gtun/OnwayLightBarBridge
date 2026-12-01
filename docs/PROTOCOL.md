@@ -45,7 +45,7 @@ CRC-16-CCITT (polynomial `0x1021`, initial value `0xB5D2`), computed over the 11
 data = [ID0] [ID1] [ID2] [ID3] [counter] [command]
 ```
 
-- **Address and ID:** identify the remote. The light bar only obeys the remote it's paired with. Two remotes seen so far share the address `AA 31 01 21 20` but have different IDs (`01 04 CF 31` vs `01 08 BC 31`). The bridge learns both from one press of the user's remote.
+- **Address and ID:** identify the remote. The light bar only obeys the remote it's paired with. Two remotes seen so far share the address `AA 31 01 21 20` but have different IDs (one was `01 04 CF 31`). The bridge learns both from one press of the user's remote.
 - **Counter:** goes up by one per command and wraps at `FF`. The remote keeps its own counter.
 - **Command:**
 
@@ -62,8 +62,8 @@ The light bar never transmits, so its state (on/off, level) can't be read back.
 
 ## Example
 
-Power toggle, counter `B5`, address `AA 31 01 21 20`, ID `01 08 BC 31`:
+Power toggle, counter `B5`, address `AA 31 01 21 20`, ID `01 0A 12 31`:
 
 ```
-49 80 4A CB A5 3C F5 5B 81 03 88 59 37 50
+49 80 4A CB A5 3C B5 2E 81 03 88 B6 6F 50
 ```

@@ -1,8 +1,17 @@
 // Light bar bridge case: ESP32 DevKit + nRF24L01+ on its adapter board.
 // Two parts: an open box (flat back for double-sided tape) and a press-fit lid.
+//
+// v4: the radio must live OUTSIDE the box. Inside a closed case the ESP32's
+// heat warms the radio, its frequency drifts, and the light bar stops
+// listening. So v4 adds:
+//   part = "lid_wires"  a lid with a notch so the jumper wires can leave the
+//                       box and the lid still closes (fits the v3 box)
+//   part = "radio"      an open cradle for the radio + adapter, taped down
+//                       about 1.5" (40 mm) away from the box, in open air
+// The box itself is unchanged; its adapter pocket is simply left empty.
 // All sizes in mm. Change the numbers below and re-export if anything is off.
 //
-// part = "case", "lid", or "both" (both side by side, for a preview or one print)
+// part = "case", "lid", "lid_wires", "radio", or "both" (case + lid side by side)
 part = "both";
 
 // ---- Your measurements ----
@@ -54,6 +63,15 @@ radio_end_x = clear + ad_l + 2 * fit + radio_out;
 assert(esp_end_x <= in_x, str("ESP32 pocket too long for box: ", esp_end_x, " > ", in_x));
 assert(ad_end_y <= in_y, str("Adapter pocket too wide for box: ", ad_end_y, " > ", in_y));
 assert(radio_end_x <= in_x, str("Radio too long for box: ", radio_end_x, " > ", in_x));
+
+// ---- v4: wire notch and radio cradle ----
+notch_w = 24;        // width of the wire notch in the lid (7 jumper wires side by side)
+notch_d = 9;         // how far the notch reaches in from the lid's edge
+cradle_fit = 0.15;   // wiggle room per side for the adapter in the cradle
+cradle_guide_h = 5;  // height of the cradle's corner guides
+cradle_t = 1.6;      // guide thickness
+cradle_floor = 2;    // cradle base thickness (taped side)
+cradle_margin = 2;   // base plate border around the guides
 
 $fn = 48;
 
@@ -110,7 +128,41 @@ module lid() {
   }
 }
 
+// Lid with a notch on the long side next to the (now empty) adapter pocket,
+// so the jumper wires can lie over the wall and out while the lid is closed.
+module lid_wires() {
+  difference() {
+    lid();
+    translate([out_x / 2 - notch_w / 2, out_y - notch_d, -1]) cube([notch_w, notch_d + 1, lid_t + lid_lip + 2]);
+  }
+}
+
+// Open cradle: a base plate with corner guides around the adapter board.
+// The radio sits in the adapter's socket and hangs out past the end, in open air.
+module radio_cradle() {
+  gl = ad_l + 2 * cradle_fit;   // inside length between guides
+  gw = ad_w + 2 * cradle_fit;   // inside width between guides
+  x0 = cradle_margin + cradle_t;
+  y0 = cradle_margin + cradle_t;
+  plate_x = x0 + gl + cradle_t + radio_out;          // plate runs under the radio too
+  plate_y = 2 * (cradle_margin + cradle_t) + gw;
+  rounded_box(plate_x, plate_y, cradle_floor, 2);
+  translate([0, 0, cradle_floor]) {
+    arm = 7;
+    t = cradle_t;
+    for (cx = [0, 1], cy = [0, 1]) {
+      px = x0 + cx * (gl + t) - t;
+      py = y0 + cy * (gw + t) - t;
+      translate([px + (cx ? -arm + t : 0), py, 0]) cube([arm, t, cradle_guide_h]);
+      translate([px, py + (cy ? -arm + t : 0), 0]) cube([t, arm, cradle_guide_h]);
+    }
+  }
+  echo(str("Radio cradle: ", plate_x, " x ", plate_y, " mm base"));
+}
+
 if (part == "case") case_body();
+if (part == "lid_wires") lid_wires();
+if (part == "radio") radio_cradle();
 if (part == "lid") lid();
 if (part == "both") {
   case_body();

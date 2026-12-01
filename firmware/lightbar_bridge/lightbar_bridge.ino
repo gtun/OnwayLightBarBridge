@@ -12,6 +12,8 @@
 //   2. Remote: press any button on your light bar's remote near the bridge.
 //      The bridge learns your remote's ID from that one press and saves it.
 //      (Every remote has its own ID, and the bar only obeys its own remote.)
+//      Already know your remote's ID? Put it in remote_id.h instead and skip
+//      this step: see remote_id.example.h.
 //
 // HTTP API (replace lightbar.local with the bridge's IP if .local doesn't work)
 //   /                 control page (works on a phone)
@@ -22,6 +24,7 @@
 //   /warmer           warmer     (?steps=N)
 //   /status           JSON status
 //   /pa?level=0..3    transmit power: 0=MIN (default) 1=LOW 2=HIGH 3=MAX
+//   /wifisleep?on=0|1 Wi-Fi power-save: 0=off (default, snappier) 1=on (a bit cooler)
 //   /learn            re-learn the remote (press a remote button within 60 s)
 //   /update           upload new firmware (.bin) from the browser
 //
@@ -30,6 +33,11 @@
 //
 // IMPORTANT: keep transmit power LOW. The light bar's receiver is easily
 // overwhelmed: MIN works reliably up to a few metres, HIGH/MAX make it flaky.
+//
+// IMPORTANT: keep the radio away from heat. Once the bridge warms up, the
+// bar stops accepting commands (the radio drifts when the ESP32 heats it).
+// Mount the radio outside the case, about 40 mm from the ESP32 (see case/).
+// To make less heat, the CPU runs at 80 MHz and loop() rests 1 ms per pass.
 //
 // Libraries (Arduino Library Manager): "RF24" by TMRh20,
 //   "WiFiManager" by tzapu, "WebSockets" by Markus Sattler.
@@ -48,8 +56,15 @@
 #include <RF24.h>
 #include <Preferences.h>
 
+// Optional, not in git: your remote's ID built in (see remote_id.example.h).
+#if __has_include("remote_id.h")
+#include "remote_id.h"
+#define HAVE_PRESET_REMOTE 1
+#endif
+
 const char* HOSTNAME = "lightbar";
 const char* SETUP_AP_NAME = "LightBar-Setup";
+const uint32_t CPU_MHZ = 80;         // lowest speed that still runs Wi-Fi; less heat
 
 // ---------- Radio / protocol ----------
 
@@ -110,6 +125,16 @@ void loadRemote() {
     prefs.getBytes("rid", remoteId, 4);
     Serial.println("Remote: address " + hexBytes(remoteAddr, 5) + ", ID " + hexBytes(remoteId, 4));
   } else {
+#ifdef HAVE_PRESET_REMOTE
+    // Nothing learned yet: use the ID from remote_id.h and save it.
+    memcpy(remoteAddr, PRESET_REMOTE_ADDR, 5);
+    memcpy(remoteId, PRESET_REMOTE_ID, 4);
+    prefs.putBytes("raddr", remoteAddr, 5);
+    prefs.putBytes("rid", remoteId, 4);
+    remoteKnown = true;
+    Serial.println("Remote (from remote_id.h): address " + hexBytes(remoteAddr, 5) + ", ID " + hexBytes(remoteId, 4));
+    return;
+#endif
     learning = true;
     learnUntilMs = 0;  // 0 = no time limit until the first remote is learned
     Serial.println("No remote learned yet: press any button on your light bar's remote near the bridge.");
@@ -170,6 +195,16 @@ void loadPaLevel() {
   paLevel = prefs.getUChar("pa", DEFAULT_PA);
   if (paLevel > 3) paLevel = DEFAULT_PA;
   applyPaLevel();
+}
+
+// ---- Wi-Fi power-save ----
+// On, the Wi-Fi radio naps between messages: slightly cooler, but the
+// Stream Deck dials feel sluggish. Off by default; switch with /wifisleep.
+bool wifiSleep = false;
+
+void applyWifiSleep() {
+  WiFi.setSleep(wifiSleep ? WIFI_PS_MIN_MODEM : WIFI_PS_NONE);
+  Serial.printf("Wi-Fi power-save: %s\n", wifiSleep ? "on" : "off");
 }
 
 // ---- Packets ----
@@ -411,6 +446,8 @@ void handleStatus() {
   }
   s += ",\"pa_level\":" + String(paLevel);
   s += ",\"pa_name\":\"" + String(PA_NAMES[paLevel]) + "\"";
+  s += ",\"wifi_sleep\":" + String(wifiSleep ? "true" : "false");
+  s += ",\"cpu_mhz\":" + String(getCpuFrequencyMhz());
   s += ",\"radio_ok\":" + String(radio.isChipConnected() ? "true" : "false");
   s += ",\"commands_sent\":" + String(commandsSent);
   s += ",\"tx_failures\":" + String(txFailures);
@@ -443,6 +480,14 @@ void setupServer() {
     }
     sendJson(200, String("{\"ok\":true,\"pa_level\":") + String(paLevel) + ",\"pa_name\":\"" + PA_NAMES[paLevel] + "\"}");
   });
+  server.on("/wifisleep", []() {
+    if (server.hasArg("on")) {
+      wifiSleep = server.arg("on").toInt() != 0;
+      prefs.putBool("wps", wifiSleep);   // not v7.1's "wsleep" key, so v8 starts with power-save off
+      applyWifiSleep();
+    }
+    sendJson(200, String("{\"ok\":true,\"wifi_sleep\":") + (wifiSleep ? "true" : "false") + "}");
+  });
   server.on("/learn", []() {
     startLearning();
     sendJson(200, "{\"ok\":true,\"learning\":true,\"message\":\"press any button on your remote near the bridge within 60 seconds\"}");
@@ -458,6 +503,7 @@ void setupServer() {
 // ---------- Setup / loop ----------
 
 void setup() {
+  setCpuFrequencyMhz(CPU_MHZ);
   Serial.begin(115200);
   delay(1000);
   Serial.println();
@@ -495,7 +541,8 @@ void setup() {
     delay(1000);
     ESP.restart();
   }
-  WiFi.setSleep(false);   // keeps responses snappy for the Stream Deck dials
+  wifiSleep = prefs.getBool("wps", false);
+  applyWifiSleep();
 
   Serial.print("Connected. IP address: ");
   Serial.println(WiFi.localIP());
@@ -515,4 +562,5 @@ void loop() {
   checkForRemote();
   serviceQueue();
   saveCounterIfQuiet();
+  delay(1);   // let the CPU idle between passes (less heat)
 }
