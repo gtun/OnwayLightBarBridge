@@ -171,7 +171,7 @@ The plugin adds three actions under a **Light Bar** category:
 **Set up:**
 1. Drag **Brightness** onto a dial. Optionally drag **Color Temperature** onto the **same** dial to make a Dial Stack, where pressing the dial switches between the two.
 2. Click the dial in the Stream Deck app. In the settings panel:
-   - **Bridge address:** your bridge's IP (or `lightbar.local`)
+   - **Bridge address:** your bridge's IP (or `lightbar.local`). Use the bridge's own address, not a reverse proxy name: the plugin connects to port 81 of this address for its WebSocket, which a proxy doesn't forward.
    - **Dial sensitivity:** steps per dial click. 2 matches the real remote.
    - Click **Test connection**. It should say **Connected**.
 
@@ -233,6 +233,7 @@ Your Wi-Fi, paired remote, transmit power and power-save settings are kept.
 | Works sometimes, misses sometimes | Almost always **too much transmit power** or a poor power source. Use MIN (or LOW if far away) and a phone charger. |
 | Works at first, then stops responding after a while | **Heat.** The radio drifts when the ESP32 warms it. Move the radio outside the case, about 40 mm from the ESP32 (see [step 7](#7-choose-a-spot-and-power-source)). A quick test: if pointing a fan at the bridge brings it back, it's heat. |
 | `lightbar.local` doesn't load | Some networks and phones don't support `.local` names. Use the IP address instead. |
+| Stream Deck shows **Offline**, but the light still reacts | The plugin's WebSocket (port 81) isn't connecting, so each command goes over the slower HTTP fallback instead. Usually the **Bridge address** points at a reverse proxy or another host instead of the bridge itself. Set it to the bridge's IP. |
 | Controls lag or pile up when clicking fast | Use the control page or the Stream Deck plugin (both use the WebSocket) rather than rapid HTTP requests. |
 
 The Serial Monitor (115200 baud) logs every command sent (`sent cmd 20 counter 1A`) and every time it hears your real remote, which helps with diagnosing.
